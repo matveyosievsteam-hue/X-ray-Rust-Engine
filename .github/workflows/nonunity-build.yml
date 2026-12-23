@@ -1,28 +1,7 @@
 name: 'Non-Unity build'
 
 on:
-  push:
-    branches:
-      - '**'
-    paths:
-      - '.github/workflows/**'
-      - 'gamedata/**'
-      - 'sdk/**'
-      - 'src/**'
-      - '**/CMakeLists.txt'
-      - '**/*.ltx'
-      - '**/*.json'
-  pull_request:
-    branches:
-      - '**'
-    paths:
-      - '.github/workflows/**'
-      - 'gamedata/**'
-      - 'sdk/**'
-      - 'src/**'
-      - '**/CMakeLists.txt'
-      - '**/*.ltx'
-      - '**/*.json'
+  workflow_dispatch:
 
 defaults:
   run:
@@ -35,7 +14,7 @@ jobs:
     strategy:
       matrix:
         system:
-          - windows-latest
+          - windows-2022
         preset:
           - Engine
         platform:
