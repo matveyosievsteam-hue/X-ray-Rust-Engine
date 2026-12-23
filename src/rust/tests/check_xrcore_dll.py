@@ -83,6 +83,10 @@ def main():
         c_ubyte.in_dll(core, "?g_trivial_encryptor@@3Vtrivial_encryptor@@A")
     )
 
+    # Rust std would add this import, and Windows 7 could not load the DLL.
+    imported = b"api-ms-win-core-synch-l1-2-0" in (directory / "xrCore.dll").read_bytes()
+    check("import of Windows 8 functions", imported, False)
+
     # GitHub runners have SSE4.2, so this is the hardware variant.
     data = generate("random", 65537, 10)
     check("crc32", hex(crc32(data, len(data))), "0x5052e80b")

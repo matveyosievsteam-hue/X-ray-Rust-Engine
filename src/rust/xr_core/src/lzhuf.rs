@@ -4,6 +4,8 @@
 //! starts with the unpacked size as a little-endian `u32`. The output matches
 //! the original C++ code byte for byte.
 
+use alloc::vec::Vec;
+
 const WINDOW: usize = 4096;
 const WINDOW_MASK: usize = WINDOW - 1;
 const LOOKAHEAD: usize = 60;
@@ -422,7 +424,7 @@ impl Matcher {
 }
 
 struct BitReader<'a> {
-    input: std::slice::Iter<'a, u8>,
+    input: core::slice::Iter<'a, u8>,
     buffer: u32,
     length: u32,
 }

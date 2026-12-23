@@ -2,6 +2,11 @@
 resolver = "3"
 members = ["xr_core"]
 
+# Crate without std cannot unwind
+[profile.dev]
+panic = "abort"
+
 [profile.release]
 debug = "line-tables-only"
+lto = true
 panic = "abort"

@@ -3,6 +3,8 @@
 //! The expected values in tests come from the original C++ code, which was run
 //! on data made by the same generator.
 
+use alloc::vec::Vec;
+
 pub struct Generator(pub u32);
 
 impl Generator {

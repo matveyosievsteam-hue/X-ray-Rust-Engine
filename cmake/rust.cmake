@@ -20,11 +20,9 @@ if(WIN32)
 
     set(XR_RUST_TARGET_ARGS --target ${XR_RUST_TARGET})
     set(XR_RUST_LIBRARY "${XR_RUST_OUTPUT}/${XR_RUST_TARGET}/release/xr_core.lib")
-    set(XR_RUST_SYSTEM_LIBRARIES ntdll userenv ws2_32 dbghelp)
 else()
     set(XR_RUST_TARGET_ARGS)
     set(XR_RUST_LIBRARY "${XR_RUST_OUTPUT}/release/libxr_core.a")
-    set(XR_RUST_SYSTEM_LIBRARIES pthread m ${CMAKE_DL_LIBS})
 endif()
 
 file(GLOB_RECURSE XR_RUST_FILES CONFIGURE_DEPENDS "${XR_RUST_SOURCE}/xr_core/src/*.rs")
@@ -47,7 +45,4 @@ set_target_properties(xrCoreRustBuild PROPERTIES FOLDER "Engine/Pre Build")
 
 add_library(xrCoreRust STATIC IMPORTED GLOBAL)
 add_dependencies(xrCoreRust xrCoreRustBuild)
-set_target_properties(xrCoreRust PROPERTIES
-    IMPORTED_LOCATION "${XR_RUST_LIBRARY}"
-    INTERFACE_LINK_LIBRARIES "${XR_RUST_SYSTEM_LIBRARIES}"
-)
+set_target_properties(xrCoreRust PROPERTIES IMPORTED_LOCATION "${XR_RUST_LIBRARY}")

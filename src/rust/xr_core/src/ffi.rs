@@ -1,21 +1,29 @@
 //! C ABI for the engine. Keep in sync with `src/xrCore/RustBridge.h`.
 
-use crate::{crc32, lzhuf, trivial_encryptor};
+use alloc::boxed::Box;
+use alloc::vec::Vec;
 
-/// Engine allocator. The engine frees returned buffers with `xr_free`.
-type Allocate = unsafe extern "C" fn(size: usize) -> *mut u8;
+use crate::{crc32, lzhuf, trivial_encryptor};
 
 /// # Safety
 /// `data` must be valid for reads of `size` bytes. It can be null if `size` is 0.
+/// `use_sse42` requires a processor with SSE4.2.
 #[unsafe(no_mangle)]
+#[cfg_attr(not(target_arch = "x86_64"), allow(unused_variables))]
 pub unsafe extern "C" fn xr_rs_crc32(
     data: *const u8,
     size: usize,
     seed: u32,
-    allow_sse42: bool,
+    use_sse42: bool,
 ) -> u32 {
     // SAFETY: guaranteed by the caller.
-    crc32::crc32(unsafe { bytes(data, size) }, seed, allow_sse42)
+    let data = unsafe { bytes(data, size) };
+    #[cfg(target_arch = "x86_64")]
+    if use_sse42 {
+        // SAFETY: guaranteed by the caller.
+        return unsafe { crc32::crc32_sse42(data, seed) };
+    }
+    crc32::crc32(data, seed)
 }
 
 /// # Safety
@@ -55,29 +63,25 @@ pub unsafe extern "C" fn xr_rs_trivial_decode(
     cipher(russian_key).decode(data);
 }
 
-/// Returns `false` if there is no memory for the result.
+/// The caller frees the result with `xr_free`.
 ///
 /// # Safety
 /// `source` must be valid for reads of `size` bytes, `result` and `result_size`
-/// must be valid for writes, and `allocate` must return null or a buffer of the
-/// requested size.
+/// must be valid for writes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xr_rs_lzhuf_compress(
     source: *const u8,
     size: usize,
-    allocate: Allocate,
     result: *mut *mut u8,
     result_size: *mut u32,
-) -> bool {
+) {
     // SAFETY: guaranteed by the caller.
-    unsafe {
-        let output = lzhuf::compress(bytes(source, size));
-        hand_over(&output, allocate, result, result_size)
-    }
+    unsafe { hand_over(lzhuf::compress(bytes(source, size)), result, result_size) }
 }
 
 /// Returns `false` and leaves the result untouched if the data is empty or its
-/// unpacked size exceeds `limit`. A `limit` of -1 means no limit.
+/// unpacked size exceeds `limit`. A `limit` of -1 means no limit. The caller
+/// frees the result with `xr_free`.
 ///
 /// # Safety
 /// Same as for `xr_rs_lzhuf_compress`.
@@ -86,16 +90,18 @@ pub unsafe extern "C" fn xr_rs_lzhuf_decompress(
     source: *const u8,
     size: usize,
     limit: i32,
-    allocate: Allocate,
     result: *mut *mut u8,
     result_size: *mut u32,
 ) -> bool {
     let limit = (limit != -1).then_some(limit as u32);
     // SAFETY: guaranteed by the caller.
-    unsafe {
-        lzhuf::decompress(bytes(source, size), limit)
-            .is_some_and(|output| hand_over(&output, allocate, result, result_size))
-    }
+    let output = lzhuf::decompress(unsafe { bytes(source, size) }, limit);
+    let Some(output) = output else {
+        return false;
+    };
+    // SAFETY: guaranteed by the caller.
+    unsafe { hand_over(output, result, result_size) };
+    true
 }
 
 fn cipher(russian_key: bool) -> &'static trivial_encryptor::Cipher {
@@ -113,7 +119,7 @@ unsafe fn bytes<'a>(data: *const u8, size: usize) -> &'a [u8] {
         return &[];
     }
     // SAFETY: guaranteed by the caller.
-    unsafe { std::slice::from_raw_parts(data, size) }
+    unsafe { core::slice::from_raw_parts(data, size) }
 }
 
 /// Copies `source` to `destination` and returns the copy.
@@ -126,31 +132,21 @@ unsafe fn copy<'a>(source: *const u8, size: usize, destination: *mut u8) -> &'a 
     }
     // SAFETY: guaranteed by the caller. `copy` allows the buffers to overlap.
     unsafe {
-        std::ptr::copy(source, destination, size);
-        std::slice::from_raw_parts_mut(destination, size)
+        core::ptr::copy(source, destination, size);
+        core::slice::from_raw_parts_mut(destination, size)
     }
 }
 
-/// Copies `output` to memory owned by the engine.
+/// Passes ownership of `output` to the engine. This works because Rust uses the
+/// engine allocator.
 ///
 /// # Safety
-/// `result` and `result_size` must be valid for writes, and `allocate` must
-/// return null or a buffer of the requested size.
-unsafe fn hand_over(
-    output: &[u8],
-    allocate: Allocate,
-    result: *mut *mut u8,
-    result_size: *mut u32,
-) -> bool {
-    // SAFETY: guaranteed by the caller. The new buffer does not overlap `output`.
+/// `result` and `result_size` must be valid for writes.
+unsafe fn hand_over(output: Vec<u8>, result: *mut *mut u8, result_size: *mut u32) {
+    let output = Box::leak(output.into_boxed_slice());
+    // SAFETY: guaranteed by the caller.
     unsafe {
-        let buffer = allocate(output.len());
-        if buffer.is_null() {
-            return false;
-        }
-        std::ptr::copy_nonoverlapping(output.as_ptr(), buffer, output.len());
-        *result = buffer;
+        *result = output.as_mut_ptr();
         *result_size = output.len() as u32;
     }
-    true
 }

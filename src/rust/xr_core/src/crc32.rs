@@ -22,17 +22,9 @@ const fn make_table() -> [u32; 256] {
 
 /// Checksum of `data` that continues from `seed`.
 ///
-/// The hardware and software paths return different values: SSE4.2 uses the
-/// CRC-32C polynomial, and its result is not inverted. The original engine
-/// behaves this way, and existing files depend on it.
-#[cfg_attr(not(target_arch = "x86_64"), allow(unused_variables))]
-pub fn crc32(data: &[u8], seed: u32, allow_sse42: bool) -> u32 {
-    #[cfg(target_arch = "x86_64")]
-    if allow_sse42 && std::arch::is_x86_feature_detected!("sse4.2") {
-        // SAFETY: the processor supports SSE4.2.
-        return unsafe { crc32_sse42(data, seed) };
-    }
-
+/// Its results differ from `crc32_sse42`. The original engine selects one of
+/// them by processor, and existing files depend on it.
+pub fn crc32(data: &[u8], seed: u32) -> u32 {
     !data.iter().fold(!seed, |crc, &byte| step(crc, byte))
 }
 
@@ -48,10 +40,12 @@ fn step(crc: u32, byte: u8) -> u32 {
     (crc >> 8) ^ TABLE[usize::from(crc as u8 ^ byte)]
 }
 
+/// Same as `crc32`, but with the CRC-32C polynomial and without the final
+/// inversion.
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "sse4.2")]
-fn crc32_sse42(data: &[u8], seed: u32) -> u32 {
-    use std::arch::x86_64::{_mm_crc32_u8, _mm_crc32_u64};
+pub fn crc32_sse42(data: &[u8], seed: u32) -> u32 {
+    use core::arch::x86_64::{_mm_crc32_u8, _mm_crc32_u64};
 
     let (chunks, tail) = data.as_chunks::<8>();
     let mut crc = u64::from(!seed);
@@ -92,8 +86,13 @@ mod tests {
         for &(kind, length, generator_seed, seed, hardware, software, path) in EXPECTED {
             let data = generate(kind, length, generator_seed);
             #[cfg(target_arch = "x86_64")]
-            assert_eq!(crc32(&data, seed, true), hardware, "{kind} {length}");
-            assert_eq!(crc32(&data, seed, false), software, "{kind} {length}");
+            {
+                assert!(std::arch::is_x86_feature_detected!("sse4.2"));
+                // SAFETY: the processor supports SSE4.2.
+                let actual = unsafe { crc32_sse42(&data, seed) };
+                assert_eq!(actual, hardware, "{kind} {length}");
+            }
+            assert_eq!(crc32(&data, seed), software, "{kind} {length}");
             assert_eq!(path_crc32(&data), path, "{kind} {length}");
         }
     }
