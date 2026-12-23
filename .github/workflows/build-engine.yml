@@ -29,8 +29,38 @@ defaults:
     shell: pwsh
 
 jobs:
+  test-rust:
+    name: 'Test Rust code'
+
+    runs-on: windows-2022
+
+    defaults:
+      run:
+        working-directory: src/rust
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: src/rust
+
+      - name: Show versions
+        run: rustc --version --verbose
+
+      - name: Run tests
+        run: cargo test --locked
+
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets
+
+      - name: Check formatting
+        run: cargo fmt --check
+
   build-engine:
     name: 'Build engine'
+
+    needs:
+      - test-rust
 
     strategy:
       matrix:
@@ -73,6 +103,12 @@ jobs:
           cmake `
             --build `
             --preset ${{ matrix.preset }}-${{ matrix.platform }}-${{ runner.os }}-${{ matrix.config }}
+
+      - name: Check Rust code in xrCore.dll
+        run: |
+          python `
+            src/rust/tests/check_xrcore_dll.py `
+            build/${{ matrix.platform }}/${{ matrix.preset }}-${{ runner.os }}/bin/${{ matrix.config }}
 
       - name: Upload binaries
         uses: actions/upload-artifact@v7

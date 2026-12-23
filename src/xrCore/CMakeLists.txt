@@ -188,6 +188,7 @@ endif()
 # Linker list
 target_link_libraries(xrCore PUBLIC SDL3-shared)
 target_link_libraries(xrCore PRIVATE opcode-prosectors)
+target_link_libraries(xrCore PRIVATE xrCoreRust)
 
 if(WIN32)
 	if (NOT IXR_ARM_ENABLE)

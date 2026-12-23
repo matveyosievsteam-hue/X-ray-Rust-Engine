@@ -103,6 +103,7 @@ set(IXRAY_OUTPUT ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/$<CONFIG>/)
 
 include("${CMAKE_MODULE_PATH}/FindSDL3.cmake")
 include("${CMAKE_MODULE_PATH}/FindLuaBind.cmake")
+include("cmake/rust.cmake")
 
 # CMake targets
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
