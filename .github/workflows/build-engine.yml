@@ -102,7 +102,16 @@ jobs:
         run: |
           cmake `
             --build `
-            --preset ${{ matrix.preset }}-${{ matrix.platform }}-${{ runner.os }}-${{ matrix.config }}
+            --preset ${{ matrix.preset }}-${{ matrix.platform }}-${{ runner.os }}-${{ matrix.config }} |
+            Tee-Object -FilePath build.log
+
+      - name: Show build errors
+        if: failure() && hashFiles('build.log') != ''
+        run: |
+          Select-String -Path build.log -Pattern '\berror\b' |
+            ForEach-Object { $_.Line.Trim() } |
+            Select-Object -Unique -First 10 |
+            ForEach-Object { "::error::$_" }
 
       - name: Check Rust code in xrCore.dll
         run: |
